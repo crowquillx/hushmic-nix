@@ -3,6 +3,7 @@
   rustPlatform,
   fetchFromGitHub,
   fetchurl,
+  ffmpeg-headless,
   makeWrapper,
   patchelf,
   pkg-config,
@@ -40,16 +41,16 @@ let
 in
 rustPlatform.buildRustPackage rec {
   pname = "hushmic";
-  version = "0.11.0";
+  version = "1.0.0";
 
   src = fetchFromGitHub {
     owner = "Fovty";
     repo = "hushmic";
     tag = "v${version}";
-    hash = "sha256-DDeOGP/+jIEopu5Jv3uipgK8v1PKwTa5/+j25oTAbDE=";
+    hash = "sha256-5XbqvGlUUbIWLXM4iaO6ZOh07KTLumtQeeZnopZvFTs=";
   };
 
-  cargoHash = "sha256-Rk4r6kSzMpSYGFK1I1xLxB4WORya9YS9d3kEE2+aed8=";
+  cargoHash = "sha256-kUPWjyfhGbtwrC86mpy2C7MToDrRAm7L5oYzzVCmQQc=";
 
   nativeBuildInputs = [
     makeWrapper
@@ -57,14 +58,58 @@ rustPlatform.buildRustPackage rec {
     pkg-config
   ];
   buildInputs = [ onnxruntime ] ++ guiLibs;
+  nativeCheckInputs = [ ffmpeg-headless ];
 
   HUSHMIC_BUILD_MODEL = "${placeholder "out"}/share/hushmic/models/dpdfnet8_48khz_hr.onnx";
   HUSHMIC_BUILD_DYLIB = "${onnxruntime}/lib/libonnxruntime.so";
 
+  # The integration tests put stand-in PipeWire tools first on PATH and then
+  # /usr/bin:/bin for everything else (env, mv, sleep, ...). The Nix build
+  # sandbox has neither directory, so point them at the build's own tools.
+  postPatch = ''
+    for f in $(grep -rl ':/usr/bin:/bin' crates/hushmic/tests); do
+      substituteInPlace "$f" --replace-fail ':/usr/bin:/bin' ":$PATH"
+    done
+    # The usage-error tests pass /etc/hostname as an --out that is a file, not
+    # a folder. The sandbox has no /etc/hostname; /bin/sh is a file it has.
+    substituteInPlace crates/hushmic/src/files/cli.rs crates/hushmic/tests/files_cli.rs \
+      --replace-fail '"/etc/hostname"' '"/bin/sh"'
+  '';
+
+  # Upstream does not track the WAV clips in tests/fixtures/files/ (only the
+  # other formats are committed), so the tests that read them fail with
+  # NotFound. Rebuild them from the committed FLAC sources with the same
+  # bit-exact ffmpeg commands as upstream's scripts/make-file-fixtures.sh.
   preCheck = ''
     mkdir -p "$out/share/hushmic/models"
     ln -s ${model8} "$out/share/hushmic/models/dpdfnet8_48khz_hr.onnx"
+
+    (
+      cd tests/fixtures
+      ff() { ffmpeg -nostdin -v error -y "$@"; }
+      bx="-fflags +bitexact -flags:a +bitexact -map_metadata -1"
+      m48=files/master_48k_mono.wav
+      m44=files/master_44k_stereo.wav
+      [ -e "$m48" ] || ff -ss 1 -t 1 -i noisy_public_48k.flac $bx -c:a pcm_s16le "$m48"
+      [ -e "$m44" ] || ff -ss 1 -t 1 -i noisy_public_48k.flac -ss 1 -t 1 -i noisy_cafe_48k.flac \
+        -filter_complex "[0:a][1:a]join=inputs=2:channel_layout=stereo,aresample=44100" \
+        $bx -c:a pcm_s16le "$m44"
+      [ -e files/wav_48k_streamed.wav ] ||
+        ff -i "$m48" $bx -c:a pcm_s16le -f wav - > files/wav_48k_streamed.wav
+      if [ ! -e files/wav_48k_cut.wav ]; then
+        ff -stream_loop 2 -i "$m48" $bx -c:a pcm_s16le long.wav
+        size=$(stat -c %s long.wav)
+        head -c $((size * 4 / 10)) long.wav > files/wav_48k_cut.wav
+        rm long.wav
+      fi
+    )
   '';
+
+  checkFlags = [
+    # Copies /bin/sh, deletes the copy and re-execs it through
+    # /proc/self/exe, which does not work in the Nix build sandbox.
+    "--skip=selfexe::tests::a_replaced_binary_still_starts_through_proc_self_exe"
+  ];
 
   postInstall = ''
     install -Dm644 "$(find target -path '*/release/libdpdfnet_ladspa.so' -print -quit)" \
