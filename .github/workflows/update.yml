@@ -1,7 +1,9 @@
 name: Update HushMic
 
 # Daily: look for a new HushMic release, which takes seconds when there is none.
-# Mondays, and by hand: also move nixpkgs, which nearly always means a full build.
+# Once the pinned nixpkgs is a week old, and by hand: also move nixpkgs, which nearly always
+# means a full build. The age is checked, not the weekday, because scheduled runs can start
+# many hours late, and so that a failed update is tried again the next day.
 on:
   workflow_dispatch:
   schedule:
@@ -32,8 +34,9 @@ jobs:
           set -euo pipefail
           latest="$(gh api repos/Fovty/hushmic/releases/latest --jq .tag_name)"
           current="v$(sed -n 's/^  version = "\([^"]*\)";$/\1/p' package.nix)"
-          echo "packaged: $current, latest release: $latest"
-          if [[ "$GITHUB_EVENT_NAME" != schedule || "$(date -u +%u)" == 1 || "$latest" != "$current" ]]; then
+          age_days=$(( ($(date +%s) - $(jq -e .nodes.nixpkgs.locked.lastModified flake.lock)) / 86400 ))
+          echo "packaged: $current, latest release: $latest, nixpkgs: $age_days days old"
+          if [[ "$GITHUB_EVENT_NAME" != schedule || "$age_days" -ge 7 || "$latest" != "$current" ]]; then
             echo "update=true" >> "$GITHUB_OUTPUT"
           else
             echo "update=false" >> "$GITHUB_OUTPUT"
