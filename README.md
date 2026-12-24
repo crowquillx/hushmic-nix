@@ -28,4 +28,6 @@ from the Actions tab), checks for a new upstream release, refreshes the source
 and Cargo hashes with `nix-update`, and verifies the build. When an update is
 found, it opens or refreshes an update pull request, checks the exact pull
 request commit with `nix flake check`, and squash-merges it automatically when
-that check passes. Runs with no update leave `master` unchanged.
+that check passes. Runs with no update leave `master` unchanged. nixpkgs moves
+with a new HushMic release, on a manual run, or once the pinned commit is a week
+old.
