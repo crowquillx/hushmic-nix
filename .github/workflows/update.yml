@@ -1,5 +1,7 @@
 name: Update HushMic
 
+# Daily: look for a new HushMic release, which takes seconds when there is none.
+# Mondays, and by hand: also move nixpkgs, which nearly always means a full build.
 on:
   workflow_dispatch:
   schedule:
@@ -22,16 +24,34 @@ jobs:
         with:
           ref: master
           fetch-depth: 0
+      - name: Is there anything to update?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api repos/Fovty/hushmic/releases/latest --jq .tag_name)"
+          current="v$(sed -n 's/^  version = "\([^"]*\)";$/\1/p' package.nix)"
+          echo "packaged: $current, latest release: $latest"
+          if [[ "$GITHUB_EVENT_NAME" != schedule || "$(date -u +%u)" == 1 || "$latest" != "$current" ]]; then
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: DeterminateSystems/nix-installer-action@v22
+        if: steps.check.outputs.update == 'true'
       - uses: cachix/cachix-action@v17
+        if: steps.check.outputs.update == 'true'
         with:
           name: hushmic-nix
           authToken: ${{ secrets.CACHIX_AUTH }}
       - uses: DeterminateSystems/magic-nix-cache-action@v14
+        if: steps.check.outputs.update == 'true'
         with:
           use-flakehub: false
           use-gha-cache: true
       - name: Update package and flake inputs
+        if: steps.check.outputs.update == 'true'
         run: |
           nix flake update
           # nix-update < 1.17.0 breaks with Nix 2.35, whose `nix flake metadata`
@@ -39,8 +59,10 @@ jobs:
           # Switch back to nixpkgs#nix-update once nixpkgs ships >= 1.17.0.
           nix run github:Mic92/nix-update/v1.17.0 -- hushmic --flake
       - name: Verify package
+        if: steps.check.outputs.update == 'true'
         run: nix build .#hushmic
       - uses: peter-evans/create-pull-request@v8
+        if: steps.check.outputs.update == 'true'
         id: create-pr
         with:
           token: ${{ secrets.PERSONAL_ACCESS_TOKEN || github.token }}
