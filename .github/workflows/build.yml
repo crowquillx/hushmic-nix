@@ -1,7 +1,9 @@
 name: Build
 
+# A branch with an open pull request builds once, not once per event.
 on:
   push:
+    branches: [master]
   pull_request:
 
 jobs:
