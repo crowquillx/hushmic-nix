@@ -41,16 +41,16 @@ let
 in
 rustPlatform.buildRustPackage rec {
   pname = "hushmic";
-  version = "1.0.0";
+  version = "1.1.0";
 
   src = fetchFromGitHub {
     owner = "Fovty";
     repo = "hushmic";
     tag = "v${version}";
-    hash = "sha256-5XbqvGlUUbIWLXM4iaO6ZOh07KTLumtQeeZnopZvFTs=";
+    hash = "sha256-x8hNIhFYbFU3AGD2gwN8XJGIvYNSXF+mfpYNIkJHjJ8=";
   };
 
-  cargoHash = "sha256-kUPWjyfhGbtwrC86mpy2C7MToDrRAm7L5oYzzVCmQQc=";
+  cargoHash = "sha256-Vt/+Xe6WwvVEWkUNLYCz6R0hpZhbJHFsaRWTTLHUH3c=";
 
   nativeBuildInputs = [
     makeWrapper
