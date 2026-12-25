@@ -5,7 +5,6 @@
   fetchurl,
   ffmpeg-headless,
   makeWrapper,
-  patchelf,
   pkg-config,
   onnxruntime,
   pipewire,
@@ -54,7 +53,6 @@ rustPlatform.buildRustPackage rec {
 
   nativeBuildInputs = [
     makeWrapper
-    patchelf
     pkg-config
   ];
   buildInputs = [ onnxruntime ] ++ guiLibs;
@@ -74,6 +72,14 @@ rustPlatform.buildRustPackage rec {
     # a folder. The sandbox has no /etc/hostname; /bin/sh is a file it has.
     substituteInPlace crates/hushmic/src/files/cli.rs crates/hushmic/tests/files_cli.rs \
       --replace-fail '"/etc/hostname"' '"/bin/sh"'
+
+    # "Start on login" and `hushmic service install` record the running
+    # binary, or the profile symlink that resolves to it so the entry survives
+    # upgrades. wrapProgram makes that binary .hushmic-wrapped, which no
+    # profile links to: record the wrapper beside it instead.
+    substituteInPlace crates/hushmic/src/autostart.rs --replace-fail \
+      '.map(|p| nix_profile_alias(&p)' \
+      '.map(|p| p.with_file_name("hushmic")).map(|p| nix_profile_alias(&p)'
   '';
 
   # Upstream does not track the WAV clips in tests/fixtures/files/ (only the
@@ -140,15 +146,17 @@ rustPlatform.buildRustPackage rec {
       --set HUSHMIC_TRAY_THEME_DIR "$out/share/icons";
   '';
 
-  # The in-app "Start on login" bakes current_exe() (the raw .hushmic-wrapped)
-  # into the autostart Exec, bypassing the wrapper's LD_LIBRARY_PATH. The A/B
-  # and About windows dlopen libEGL/wayland/xkbcommon at runtime, so on
-  # autostart they fail to open. Bake the GUI libs into the ELF's RUNPATH so a
-  # direct exec resolves them without the wrapper. --add-rpath appends, keeping
-  # the glibc/onnxruntime entries; runs in postFixup, after wrapProgram created
-  # the wrapped binary.
-  postFixup = ''
-    patchelf --add-rpath "${lib.makeLibraryPath guiLibs}" "$out/bin/.hushmic-wrapped"
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+
+    export HOME="$TMPDIR/autostart-home" USER=nixbld
+    mkdir -p "$HOME"
+    ln -s "$out" "$HOME/.nix-profile"
+    "$out/bin/hushmic" config set autostart true
+    grep -F "\"$HOME/.nix-profile/bin/hushmic\" --tray" "$HOME/.config/autostart/hushmic.desktop"
+
+    runHook postInstallCheck
   '';
 
   meta = {
