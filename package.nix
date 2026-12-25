@@ -155,6 +155,9 @@ rustPlatform.buildRustPackage rec {
     ln -s "$out" "$HOME/.nix-profile"
     "$out/bin/hushmic" config set autostart true
     grep -F "\"$HOME/.nix-profile/bin/hushmic\" --tray" "$HOME/.config/autostart/hushmic.desktop"
+    # Writes the unit, then fails to reload it: the sandbox has no systemd.
+    "$out/bin/hushmic" service install || true
+    grep -F "ExecStart=\"$HOME/.nix-profile/bin/hushmic\" --headless" "$HOME/.config/systemd/user/hushmic.service"
 
     runHook postInstallCheck
   '';
