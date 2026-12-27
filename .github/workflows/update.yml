@@ -41,9 +41,9 @@ jobs:
           else
             echo "update=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: DeterminateSystems/nix-installer-action@v22
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
         if: steps.check.outputs.update == 'true'
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         if: steps.check.outputs.update == 'true'
         with:
           name: hushmic-nix
@@ -59,7 +59,7 @@ jobs:
       - name: Verify package
         if: steps.check.outputs.update == 'true'
         run: nix build .#hushmic
-      - uses: peter-evans/create-pull-request@v8
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         if: steps.check.outputs.update == 'true'
         id: create-pr
         with:
